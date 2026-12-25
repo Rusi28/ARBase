@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+  <title>Hexa AR Kártyateszt</title>
+
+  <!-- Three.js és MindAR betöltése CDN-ről importmap segítségével -->
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/",
+        "mindar-image-three": "https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-image-three.prod.js"
+      }
+    }
+  </script>
+
+  <style>
+    body {
+      margin: 0;
+      overflow: hidden;
+      background: #000;
+      font-family: system-ui, -apple-system, sans-serif;
+    }
+
+    #ar-container {
+      width: 100vw;
+      height: 100vh;
+      position: relative;
+    }
+
+    /* Egyszerű állapotjelző a képernyő tetején */
+    #hud {
+      position: fixed;
+      top: 16px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 10;
+      padding: 8px 16px;
+      border-radius: 20px;
+      background: rgba(15, 23, 42, 0.75);
+      color: #f8fafc;
+      font-size: 14px;
+      font-weight: 500;
+      backdrop-filter: blur(6px);
+      pointer-events: none;
+      text-align: center;
+      border: 1px solid rgba(255, 255, 255, 0.15);
+    }
+
+    /* Start gomb (mobil böngészők miatt ajánlott felhasználói interakcióval indítani) */
+    #start-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 20;
+      background: #0f172a;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 16px;
+      color: #f8fafc;
+    }
+
+    #start-btn {
+      padding: 14px 28px;
+      font-size: 16px;
+      font-weight: 600;
+      color: #0f172a;
+      background: #38bdf8;
+      border: none;
+      border-radius: 12px;
+      cursor: pointer;
+    }
+
+    #start-btn:active {
+      transform: scale(0.97);
+    }
+  </style>
+</head>
+<body>
+
+  <div id="start-overlay">
+    <div>Hatszögű AR Kártyateszt</div>
+    <button id="start-btn">Kamera indítása</button>
+  </div>
+
+  <div id="hud">Kártya keresése...</div>
+  <div id="ar-container"></div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { MindARThree } from 'mindar-image-three';
+
+    const startBtn = document.getElementById('start-btn');
+    const startOverlay = document.getElementById('start-overlay');
+    const hud = document.getElementById('hud');
+
+    const startAR = async () => {
+      startOverlay.style.display = 'none';
+
+      // 1. MindAR inicializálása (stabilabb simítással)
+      const mindarThree = new MindARThree({
+        container: document.querySelector('#ar-container'),
+        imageTargetSrc: './targets.mind',
+        maxTrack: 1, // Egyelőre 1 kártya követése
+        filterMinCF: 0.001, // Kisimítás a remegés ellen
+        filterBeta: 10
+      });
+
+      const { renderer, scene, camera } = mindarThree;
+
+      // 2. Fények a 3D objektumhoz
+      const ambientLight = new THREE.AmbientLight(0xffffff, 0.8);
+      scene.add(ambientLight);
+
+      const dirLight = new THREE.DirectionalLight(0xffffff, 1.5);
+      dirLight.position.set(1, 2, 3);
+      scene.add(dirLight);
+
+      // 3. Horgony (Anchor) az első (0. indexű) kártyához a targets.mind fájlból
+      const anchor = mindarThree.addAnchor(0);
+
+      // Eseménykezelők a visszajelzéshez
+      anchor.onTargetFound = () => {
+        hud.textContent = 'Kártya felismerve!';
+        hud.style.background = 'rgba(22, 163, 74, 0.85)';
+      };
+
+      anchor.onTargetLost = () => {
+        hud.textContent = 'Kártya keresése...';
+        hud.style.background = 'rgba(15, 23, 42, 0.75)';
+      };
+
+      // 4. 3D Tartalom (egyelőre egy hatszögű alap + forgó kristály)
+      // Hatszögű alaplap a kártya síkján
+      const baseGeo = new THREE.CylinderGeometry(0.45, 0.45, 0.04, 6);
+      baseGeo.rotateX(Math.PI / 2); // MindAR-nál a Z tengely mutat felfelé a kártyából
+      const baseMat = new THREE.MeshStandardMaterial({
+        color: 0x1e293b,
+        metalness: 0.6,
+        roughness: 0.3
+      });
+      const baseMesh = new THREE.Mesh(baseGeo, baseMat);
+      baseMesh.position.set(0, 0, 0.02);
+      anchor.group.add(baseMesh);
+
+      // Lebegő, forgó 3D kristály (ez helyére jön majd a későbbi .glb figura)
+      const crystalGeo = new THREE.OctahedronGeometry(0.28, 0);
+      const crystalMat = new THREE.MeshStandardMaterial({
+        color: 0x38bdf8,
+        emissive: 0x0284c7,
+        emissiveIntensity: 0.4,
+        metalness: 0.3,
+        roughness: 0.2,
+        flatShading: true
+      });
+      const crystal = new THREE.Mesh(crystalGeo, crystalMat);
+      crystal.position.set(0, 0, 0.45);
+      anchor.group.add(crystal);
+
+      // 5. Indítás és animációs ciklus
+      await mindarThree.start();
+
+      const clock = new THREE.Clock();
+      renderer.setAnimationLoop(() => {
+        const elapsed = clock.getElapsedTime();
+
+        // Kristály forgatása és enyhe lebegtetése a Z tengely mentén
+        crystal.rotation.z = elapsed * 1.5;
+        crystal.rotation.y = elapsed * 0.8;
+        crystal.position.z = 0.45 + Math.sin(elapsed * 2.5) * 0.08;
+
+        renderer.render(scene, camera);
+      });
+    };
+
+    startBtn.addEventListener('click', () => {
+      startAR().catch((err) => {
+        console.error(err);
+        hud.textContent = 'Hiba: ' + err.message;
+        hud.style.background = 'rgba(220, 38, 38, 0.9)';
+      });
+    });
+  </script>
+</body>
+</html>
