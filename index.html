@@ -3,9 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
-  <title>Hexa AR Kártyateszt</title>
+  <title>Hexa AR - Varázsló teszt</title>
 
-  <!-- Three.js és MindAR betöltése CDN-ről importmap segítségével -->
   <script type="importmap">
     {
       "imports": {
@@ -23,14 +22,11 @@
       background: #000;
       font-family: system-ui, -apple-system, sans-serif;
     }
-
     #ar-container {
       width: 100vw;
       height: 100vh;
       position: relative;
     }
-
-    /* Egyszerű állapotjelző a képernyő tetején */
     #hud {
       position: fixed;
       top: 16px;
@@ -48,8 +44,6 @@
       text-align: center;
       border: 1px solid rgba(255, 255, 255, 0.15);
     }
-
-    /* Start gomb (mobil böngészők miatt ajánlott felhasználói interakcióval indítani) */
     #start-overlay {
       position: fixed;
       inset: 0;
@@ -62,7 +56,6 @@
       gap: 16px;
       color: #f8fafc;
     }
-
     #start-btn {
       padding: 14px 28px;
       font-size: 16px;
@@ -73,16 +66,12 @@
       border-radius: 12px;
       cursor: pointer;
     }
-
-    #start-btn:active {
-      transform: scale(0.97);
-    }
   </style>
 </head>
 <body>
 
   <div id="start-overlay">
-    <div>Hatszögű AR Kártyateszt</div>
+    <div>Hatszögű AR - Varázsló teszt</div>
     <button id="start-btn">Kamera indítása</button>
   </div>
 
@@ -97,34 +86,99 @@
     const startOverlay = document.getElementById('start-overlay');
     const hud = document.getElementById('hud');
 
+    // Stilizált, álló 3D varázsló összeállítása Three.js alakzatokból
+    function createWizard() {
+      const wizard = new THREE.Group();
+
+      // Anyagok
+      const robeMat = new THREE.MeshStandardMaterial({ color: 0x2563eb, roughness: 0.6 });
+      const hatMat = new THREE.MeshStandardMaterial({ color: 0x1e3a8a, roughness: 0.5 });
+      const skinMat = new THREE.MeshStandardMaterial({ color: 0xfcd34d, roughness: 0.7 });
+      const beardMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.8 });
+      const woodMat = new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.9 });
+      const orbMat = new THREE.MeshStandardMaterial({
+        color: 0x38bdf8,
+        emissive: 0x0284c7,
+        emissiveIntensity: 0.9,
+        roughness: 0.2
+      });
+
+      // Köpeny / Test (kúp)
+      const robeGeo = new THREE.ConeGeometry(0.24, 0.58, 16);
+      const robe = new THREE.Mesh(robeGeo, robeMat);
+      robe.position.y = 0.29;
+      wizard.add(robe);
+
+      // Fej (gömb)
+      const headGeo = new THREE.SphereGeometry(0.11, 16, 16);
+      const head = new THREE.Mesh(headGeo, skinMat);
+      head.position.y = 0.62;
+      wizard.add(head);
+
+      // Szakáll (kis kúp lefelé fordítva)
+      const beardGeo = new THREE.ConeGeometry(0.08, 0.2, 12);
+      const beard = new THREE.Mesh(beardGeo, beardMat);
+      beard.rotation.x = Math.PI;
+      beard.position.set(0, 0.51, 0.08);
+      wizard.add(beard);
+
+      // Varázslókalap karima (lapos korong)
+      const brimGeo = new THREE.CylinderGeometry(0.22, 0.22, 0.025, 16);
+      const brim = new THREE.Mesh(brimGeo, hatMat);
+      brim.position.y = 0.71;
+      wizard.add(brim);
+
+      // Varázslókalap csúcs (magas kúp)
+      const topHatGeo = new THREE.ConeGeometry(0.12, 0.34, 16);
+      const topHat = new THREE.Mesh(topHatGeo, hatMat);
+      topHat.position.y = 0.88;
+      wizard.add(topHat);
+
+      // Varázsbot (hosszú henger)
+      const staffGeo = new THREE.CylinderGeometry(0.018, 0.018, 0.72, 8);
+      const staff = new THREE.Mesh(staffGeo, woodMat);
+      staff.position.set(0.24, 0.36, 0.08);
+      wizard.add(staff);
+
+      // Világító gömb a bot tetején
+      const orbGeo = new THREE.SphereGeometry(0.065, 16, 16);
+      const orb = new THREE.Mesh(orbGeo, orbMat);
+      orb.position.set(0.24, 0.76, 0.08);
+      wizard.add(orb);
+
+      // MindAR-ban a Z tengely mutat felfelé a kártya síkjából, ezért elforgatjuk a figurát
+      wizard.rotation.x = Math.PI / 2;
+
+      return wizard;
+    }
+
     const startAR = async () => {
       startOverlay.style.display = 'none';
 
-      // 1. MindAR inicializálása (stabilabb simítással)
       const mindarThree = new MindARThree({
         container: document.querySelector('#ar-container'),
         imageTargetSrc: './targets.mind',
-        maxTrack: 1, // Egyelőre 1 kártya követése
-        filterMinCF: 0.001, // Kisimítás a remegés ellen
-        filterBeta: 10
+        maxTrack: 1,
+        filterMinCF: 0.001,
+        filterBeta: 10,
+        missTolerance: 10,   // Jobb tapadás: tovább megtartja a kártyát
+        warmupTolerance: 2   // Gyorsabb stabilizálás
       });
 
       const { renderer, scene, camera } = mindarThree;
 
-      // 2. Fények a 3D objektumhoz
-      const ambientLight = new THREE.AmbientLight(0xffffff, 0.8);
+      // Fények
+      const ambientLight = new THREE.AmbientLight(0xffffff, 0.9);
       scene.add(ambientLight);
 
-      const dirLight = new THREE.DirectionalLight(0xffffff, 1.5);
+      const dirLight = new THREE.DirectionalLight(0xffffff, 1.4);
       dirLight.position.set(1, 2, 3);
       scene.add(dirLight);
 
-      // 3. Horgony (Anchor) az első (0. indexű) kártyához a targets.mind fájlból
       const anchor = mindarThree.addAnchor(0);
 
-      // Eseménykezelők a visszajelzéshez
       anchor.onTargetFound = () => {
-        hud.textContent = 'Kártya felismerve!';
+        hud.textContent = 'Varázsló a pályán!';
         hud.style.background = 'rgba(22, 163, 74, 0.85)';
       };
 
@@ -133,45 +187,26 @@
         hud.style.background = 'rgba(15, 23, 42, 0.75)';
       };
 
-      // 4. 3D Tartalom (egyelőre egy hatszögű alap + forgó kristály)
-      // Hatszögű alaplap a kártya síkján
+      // Hatszögű talapzat
       const baseGeo = new THREE.CylinderGeometry(0.45, 0.45, 0.04, 6);
-      baseGeo.rotateX(Math.PI / 2); // MindAR-nál a Z tengely mutat felfelé a kártyából
+      baseGeo.rotateX(Math.PI / 2);
       const baseMat = new THREE.MeshStandardMaterial({
         color: 0x1e293b,
-        metalness: 0.6,
-        roughness: 0.3
+        metalness: 0.5,
+        roughness: 0.4
       });
       const baseMesh = new THREE.Mesh(baseGeo, baseMat);
       baseMesh.position.set(0, 0, 0.02);
       anchor.group.add(baseMesh);
 
-      // Lebegő, forgó 3D kristály (ez helyére jön majd a későbbi .glb figura)
-      const crystalGeo = new THREE.OctahedronGeometry(0.28, 0);
-      const crystalMat = new THREE.MeshStandardMaterial({
-        color: 0x38bdf8,
-        emissive: 0x0284c7,
-        emissiveIntensity: 0.4,
-        metalness: 0.3,
-        roughness: 0.2,
-        flatShading: true
-      });
-      const crystal = new THREE.Mesh(crystalGeo, crystalMat);
-      crystal.position.set(0, 0, 0.45);
-      anchor.group.add(crystal);
+      // Álló varázsló hozzáadása a talapzatra
+      const wizard = createWizard();
+      wizard.position.set(0, 0, 0.04);
+      anchor.group.add(wizard);
 
-      // 5. Indítás és animációs ciklus
       await mindarThree.start();
 
-      const clock = new THREE.Clock();
       renderer.setAnimationLoop(() => {
-        const elapsed = clock.getElapsedTime();
-
-        // Kristály forgatása és enyhe lebegtetése a Z tengely mentén
-        crystal.rotation.z = elapsed * 1.5;
-        crystal.rotation.y = elapsed * 0.8;
-        crystal.position.z = 0.45 + Math.sin(elapsed * 2.5) * 0.08;
-
         renderer.render(scene, camera);
       });
     };
